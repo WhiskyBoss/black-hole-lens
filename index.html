@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>黑洞重力透鏡｜Black Hole Lens</title>
+<meta name="description" content="黑洞陰影、光子環、吸積盤與重力透鏡的藝術近似視覺化，附史瓦西半徑與愛因斯坦環計算。">
+<style>
+:root{--bg:#07050d;--panel:#140f22;--panel2:#1b1430;--text:#f3efff;--muted:#b3a8d4;--accent:#ffb347;--accent2:#8fd0ff;--border:#352a58;--radius:16px}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC","PingFang TC",sans-serif;background:radial-gradient(1100px 620px at 50% -10%,#2a1a4d 0,var(--bg) 58%);color:var(--text);line-height:1.55}
+button,input{font:inherit}.wrap{max-width:1180px;margin:0 auto;padding:16px}
+header{padding:22px 0 8px}h1{font-size:clamp(1.7rem,5vw,2.7rem);margin:.1em 0}h2{font-size:1.2rem;margin:.2em 0 .6em}h3{margin:.4em 0}
+.sub{color:var(--muted);max-width:74ch}.badge{display:inline-block;border:1px solid var(--border);background:var(--panel);border-radius:999px;padding:2px 10px;font-size:.82rem;color:var(--accent)}
+.grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}
+@media(min-width:920px){.grid{grid-template-columns:minmax(0,1.6fr) minmax(310px,1fr)}}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:0 12px 32px rgba(0,0,0,.4)}
+canvas.stage{width:100%;height:auto;display:block;background:#020108;border-radius:12px;border:1px solid #2a1f4d}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.btn{background:#241a45;color:var(--text);border:1px solid var(--border);border-radius:999px;padding:8px 14px;cursor:pointer;min-height:40px}
+.btn:hover{border-color:var(--accent2)}.btn[aria-pressed="true"],.btn.active{background:var(--accent);color:#201200;border-color:var(--accent);font-weight:700}
+label.ctl{display:flex;flex-direction:column;gap:4px;font-size:.9rem;color:var(--muted);flex:1 1 210px}
+label.ctl output{color:var(--accent);font-weight:700}
+input[type=range]{width:100%;accent-color:var(--accent);min-height:32px}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 14px;margin:10px 0}.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+.note{color:var(--muted);font-size:.9rem}.warn{border-left:4px solid var(--accent);padding:8px 12px;background:rgba(255,179,71,.09);border-radius:0 10px 10px 0}
+.cards3{display:grid;grid-template-columns:1fr;gap:16px;margin-top:16px}@media(min-width:820px){.cards3{grid-template-columns:repeat(3,1fr)}}
+code{background:rgba(255,255,255,.08);padding:1px 6px;border-radius:6px}
+footer{color:var(--muted);font-size:.86rem;padding:22px 0 34px;border-top:1px solid var(--border);margin-top:22px}
+:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <span class="badge">藝術近似 · 非廣義相對論光線追蹤</span>
+  <h1>🕳️ 黑洞重力透鏡</h1>
+  <p class="sub">黑洞陰影、光子環、旋轉吸積盤（朝向我們的一側因都卜勒效應較亮），以及背景星空／格線被重力彎折的視覺效果。拖動質量、傾角與自旋，觀察陰影與愛因斯坦環如何改變。</p>
+  <p class="warn"><strong>誠實標示：</strong>本頁是<strong>藝術近似</strong>，不是廣義相對論（GR）測地線光線追蹤。透鏡位移用弱場近似 <code>Δθ ≈ θ<sub>E</sub>²/θ</code> 示意；吸積盤亮度不對稱只示意都卜勒增亮方向；畫面尺寸以對數壓縮，質量差十億倍也不會真的變大十億倍。右側數字（史瓦西半徑等）則是依公式計算的近似真實值。</p>
+</header>
+
+<main class="grid">
+<section class="card" aria-label="模擬畫面">
+  <canvas id="stage" class="stage" width="920" height="720" aria-label="黑洞、吸積盤與重力透鏡效果畫布"></canvas>
+  <div class="controls" role="group" aria-label="著名黑洞預設">
+    <span class="note">預設：</span>
+    <button class="btn preset" data-mass="10">恆星級黑洞 10 M☉</button>
+    <button class="btn preset" data-mass="4300000">人馬座 A*（銀河系中心）</button>
+    <button class="btn preset" data-mass="6500000000">M87*（首張黑洞照片）</button>
+  </div>
+  <div class="controls">
+    <label class="ctl">質量（對數滑桿）<output id="massOut"></output>
+      <input type="range" id="mass" min="0.7" max="10" step="0.01" value="6.63" aria-label="黑洞質量，太陽質量對數"></label>
+    <label class="ctl">吸積盤傾角（0° 正面 / 85° 側面）<output id="incOut"></output>
+      <input type="range" id="inclination" min="0" max="85" step="1" value="62" aria-label="吸積盤傾角"></label>
+  </div>
+  <div class="controls">
+    <label class="ctl">自旋 a*（0–0.99，示意）<output id="spinOut"></output>
+      <input type="range" id="spin" min="0" max="0.99" step="0.01" value="0.6" aria-label="黑洞自旋參數"></label>
+    <label class="ctl">背景光源距離 D<sub>S</sub>（透鏡在 8 kpc）<output id="dsOut"></output>
+      <input type="range" id="ds" min="9" max="200" step="1" value="16" aria-label="背景光源距離 kpc"></label>
+  </div>
+  <div class="controls" role="group" aria-label="顯示選項">
+    <button class="btn" id="diskBtn" aria-pressed="true">吸積盤</button>
+    <button class="btn" id="lensBtn" aria-pressed="true">重力透鏡扭曲</button>
+    <button class="btn" id="gridBtn" aria-pressed="true">背景格線</button>
+    <button class="btn" id="labelsBtn" aria-pressed="true">標籤</button>
+    <button class="btn" id="pauseBtn" aria-pressed="false">⏸ 暫停旋轉</button>
+  </div>
+  <p class="note">看點：盤的<strong>左側較亮</strong>（物質朝向我們運動、都卜勒增亮），右側較暗；盤的遠側光線被彎折到陰影上方／下方，形成上下兩道弧——這是透鏡效應最標誌性的外觀。格線在陰影附近被向外推開，示意光線偏折。</p>
+</section>
+
+<aside>
+  <section class="card" aria-live="polite">
+    <h2>依公式計算（近似）</h2>
+    <dl class="kv">
+      <dt>質量</dt><dd id="rMass">—</dd>
+      <dt>史瓦西半徑 R<sub>s</sub>=2GM/c²</dt><dd id="rRs">—</dd>
+      <dt>光子球半徑（1.5 R<sub>s</sub>）</dt><dd id="rPhoton">—</dd>
+      <dt>陰影半徑（≈2.598 R<sub>s</sub>）</dt><dd id="rShadow">—</dd>
+      <dt>最內穩定圓軌道 ISCO（示意）</dt><dd id="rIsco">—</dd>
+      <dt>愛因斯坦環 θ<sub>E</sub>（D<sub>L</sub>=8 kpc）</dt><dd id="rEinstein">—</dd>
+    </dl>
+    <p class="note">θ<sub>E</sub> = √( 4GM/c² · (D<sub>S</sub>−D<sub>L</sub>)/(D<sub>L</sub>D<sub>S</sub>) )，隨質量以 √M 增長。此處 D<sub>L</sub>=8 kpc 只是範例距離；對 M87* 這種星系外黑洞，真實距離遠大於此，數字僅示範公式。</p>
+  </section>
+  <section class="card" style="margin-top:16px">
+    <h2>圖例</h2>
+    <ul class="note" style="margin:0;padding-left:1.2em">
+      <li><strong>黑色圓盤</strong>＝黑洞「陰影」，比事件視界大（光被捕獲的範圍）。</li>
+      <li><strong>亮環</strong>＝光子環：光在光子球附近繞行後逃逸形成的細環。</li>
+      <li><strong>虛線小圓</strong>＝事件視界尺度示意（R<sub>s</sub>，與陰影同比例）。</li>
+      <li><strong>橙色盤</strong>＝吸積盤；亮側朝向我們、暗側遠離我們。</li>
+    </ul>
+  </section>
+</aside>
+</main>
+
+<section class="cards3">
+  <article class="card"><h3>事件視界 Event Horizon</h3>
+    <p class="note">半徑 R<sub>s</sub>=2GM/c² 的邊界。越過之後，連光也無法逃出——不是「表面」，而是時空的單向門。10 M☉ 黑洞的 R<sub>s</sub> 只有約 30 km；M87* 則約 190 億 km。</p></article>
+  <article class="card"><h3>光子球 Photon Sphere</h3>
+    <p class="note">在 1.5 R<sub>s</sub> 處，光理論上能以圓軌道繞行黑洞（但極不穩定）。我們看到的陰影邊緣與光子環都由這一帶的光線決定，陰影半徑約 2.598 R<sub>s</sub>。</p></article>
+  <article class="card"><h3>愛因斯坦環 Einstein Ring</h3>
+    <p class="note">當背景光源、黑洞、觀察者幾乎排成一直線，背景光被彎成一個環，半徑 θ<sub>E</sub>。1919 年日食觀測證實星光偏折，是廣義相對論最早的證據之一。</p></article>
+</section>
+
+<footer>
+  <p><strong>免責／近似聲明：</strong>本頁視覺為藝術近似（弱場透鏡位移、示意都卜勒增亮、對數壓縮尺寸、自旋僅以 ISCO 內縮的簡化插值示意），<strong>不是</strong>廣義相對論光線追蹤，也不能重現事件視界望遠鏡（EHT）的真實影像。公式數值使用 G、c、M☉ 的標準常數四捨五入計算；預設質量（人馬座 A* 約 430 萬 M☉、M87* 約 65 億 M☉）為文獻近似值。</p>
+  <p>純靜態頁面、純 Canvas，無外部資料與 CDN 依賴。</p>
+</footer>
+</div>
+
+<script>
+"use strict";
+/* ---------- physics (exposed for tests) ---------- */
+var G=6.674e-11, C=299792458, MSUN=1.98847e30, KPC_M=3.085677581e19;
+var SHADOW_FACTOR=3*Math.sqrt(3)/2; /* b_c / Rs = 2.598... */
+function schwarzschildRadiusKm(massSolar){return 2*G*(massSolar*MSUN)/(C*C)/1000;}
+function photonSphereKm(massSolar){return 1.5*schwarzschildRadiusKm(massSolar);}
+function shadowRadiusKm(massSolar){return SHADOW_FACTOR*schwarzschildRadiusKm(massSolar);}
+function iscoRadiusRs(spin){ /* schematic interpolation: a=0 -> 3 Rs, a=1 -> 0.5 Rs (prograde) */
+  var a=Math.max(0,Math.min(1,spin)); return 3-2.5*a*a*a;
+}
+function einsteinRadiusArcsec(massSolar,dlKpc,dsKpc){
+  if(!(massSolar>0)||!(dlKpc>0)||!(dsKpc>dlKpc))return 0;
+  var dl=dlKpc*KPC_M, ds=dsKpc*KPC_M;
+  var theta=Math.sqrt(4*G*(massSolar*MSUN)/(C*C)*(ds-dl)/(dl*ds)); /* radians */
+  return theta*206264.806;
+}
+function visualShadowRadius(massSolar){ /* log-compressed px, stated in UI */
+  return Math.max(14,Math.min(92,14+8.5*(Math.log10(Math.max(1,massSolar))-1)));
+}
+function lensDisplacement(r,thetaEpx){ /* weak-field approx: image pushed out by thetaE^2 / r */
+  if(r<=0)return thetaEpx; return thetaEpx*thetaEpx/Math.max(r,thetaEpx*0.35);
+}
+function dopplerBrightness(beta,cosPhi){ /* schematic relativistic beaming factor, clamped */
+  var b=Math.max(0,Math.min(0.9,beta));
+  var f=Math.sqrt((1+b*cosPhi)/(1-b*cosPhi));
+  return Math.max(0.25,Math.min(2.6,f*f));
+}
+function fmtKm(km){
+  if(km<1000)return km.toFixed(1)+" km";
+  if(km<1e6)return Math.round(km).toLocaleString("zh-Hant")+" km";
+  if(km<1e9)return (km/1e6).toFixed(2)+" 百萬 km";
+  return (km/1e9).toFixed(2)+" 十億 km（"+(km/1.496e8).toFixed(1)+" AU）";
+}
+function fmtMass(m){
+  if(m<1000)return m.toFixed(m<100?1:0)+" M☉";
+  if(m<1e6)return Math.round(m).toLocaleString("zh-Hant")+" M☉";
+  if(m<1e8)return (m/1e6).toFixed(2)+" 百萬 M☉";
+  return (m/1e9).toFixed(2)+" 十億 M☉";
+}
+
+var state={massSolar:Math.pow(10,6.63),inclinationDeg:62,spin:0.6,dsKpc:16,dlKpc:8,
+           showDisk:true,showLens:true,showGrid:true,showLabels:true,playing:true,time:0};
+
+/* ---------- DOM / rendering ---------- */
+function $(id){return document.getElementById(id);}
+var canvas=$("stage"),ctx=null;
+try{ctx=canvas&&canvas.getContext?canvas.getContext("2d"):null;}catch(e){ctx=null;}
+var stars=[];(function(){var seed=7;function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;}
+  for(var i=0;i<340;i++)stars.push({x:rnd(),y:rnd(),r:rnd()*1.5+0.3,a:0.2+rnd()*0.8});})();
+var diskParticles=[];(function(){var seed=99;function rnd(){seed=(seed*1103515245+12345)%2147483648;return seed/2147483648;}
+  for(var i=0;i<900;i++){var u=rnd();diskParticles.push({u:u,ang:rnd()*Math.PI*2,size:0.6+rnd()*2.1,tw:rnd()});}})();
+
+function lensedPoint(x,y,cx,cy,thetaEpx){
+  if(!state.showLens)return{x:x,y:y};
+  var dx=x-cx,dy=y-cy,r=Math.hypot(dx,dy);
+  if(r<1)return{x:x,y:y};
+  var nr=r+lensDisplacement(r,thetaEpx);
+  return{x:cx+dx/r*nr,y:cy+dy/r*nr};
+}
+function render(){
+  updateReadouts();
+  if(!ctx||!canvas)return false;
+  var W=canvas.width,H=canvas.height,cx=W/2,cy=H/2;
+  var shadow=visualShadowRadius(state.massSolar);
+  var thetaE=shadow*1.85;
+  ctx.clearRect(0,0,W,H);
+  var bg=ctx.createRadialGradient(cx,cy,0,cx,cy,W*0.65);
+  bg.addColorStop(0,"#160d2e");bg.addColorStop(1,"#020108");
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+  /* warped grid */
+  if(state.showGrid){
+    ctx.strokeStyle="rgba(120,150,255,.20)";ctx.lineWidth=1;
+    var step=46;
+    for(var gx=step;gx<W;gx+=step){ctx.beginPath();
+      for(var y=0;y<=H;y+=14){var p=lensedPoint(gx,y,cx,cy,thetaE);if(y===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);}ctx.stroke();}
+    for(var gy=step;gy<H;gy+=step){ctx.beginPath();
+      for(var x=0;x<=W;x+=14){var p2=lensedPoint(x,gy,cx,cy,thetaE);if(x===0)ctx.moveTo(p2.x,p2.y);else ctx.lineTo(p2.x,p2.y);}ctx.stroke();}
+  }
+  /* lensed starfield */
+  stars.forEach(function(s){
+    var p=lensedPoint(s.x*W,s.y*H,cx,cy,thetaE);
+    if(Math.hypot(p.x-cx,p.y-cy)<shadow*0.98)return; /* captured / behind shadow */
+    ctx.globalAlpha=s.a;ctx.fillStyle="#e8efff";ctx.beginPath();ctx.arc(p.x,p.y,s.r,0,7);ctx.fill();
+  });
+  ctx.globalAlpha=1;
+  /* Einstein ring guide (faint) */
+  if(state.showLens){ctx.strokeStyle="rgba(143,208,255,.35)";ctx.setLineDash([5,7]);ctx.lineWidth=1.4;
+    ctx.beginPath();ctx.arc(cx,cy,thetaE,0,7);ctx.stroke();ctx.setLineDash([]);
+    if(state.showLabels){ctx.fillStyle="#8fd0ff";ctx.font="600 14px system-ui,sans-serif";ctx.textAlign="center";
+      ctx.fillText("愛因斯坦環 θE（示意）",cx,cy-thetaE-10);}}
+  var inc=state.inclinationDeg*Math.PI/180, squash=Math.cos(inc);
+  var rIn=shadow*1.12, rOut=shadow*3.35;
+  function diskPoint(pt,front){
+    var r=rIn+(rOut-rIn)*Math.pow(pt.u,0.72);
+    var speed=0.55/Math.pow(r/shadow,1.5)*(1+state.spin*0.7);
+    var ang=pt.ang+state.time*speed;
+    var x=cx+Math.cos(ang)*r, y=cy+Math.sin(ang)*r*squash;
+    return{r:r,ang:ang,x:x,y:y,front:Math.sin(ang)>0};
+  }
+  function drawDiskHalf(front){
+    if(!state.showDisk)return;
+    diskParticles.forEach(function(pt){
+      var d=diskPoint(pt);if(d.front!==front)return;
+      /* approaching side: cos(ang)<0 moving toward viewer in our convention -> brighter left */
+      var beta=0.42*(shadow/d.r)+0.12;
+      var bright=dopplerBrightness(beta,-Math.cos(d.ang));
+      var heat=1-pt.u;
+      var rr=Math.round(255),gg=Math.round(120+110*heat),bb=Math.round(40+90*heat*heat);
+      ctx.globalAlpha=Math.min(0.95,0.16+0.5*bright*(0.35+0.65*heat));
+      ctx.fillStyle="rgb("+rr+","+gg+","+bb+")";
+      ctx.beginPath();ctx.arc(d.x,d.y,pt.size*(0.7+bright*0.45),0,7);ctx.fill();
+    });
+    ctx.globalAlpha=1;
+  }
+  /* lensed far-side arcs above/below shadow (schematic) */
+  if(state.showDisk&&state.inclinationDeg>18){
+    ctx.lineWidth=Math.max(3,shadow*0.16);
+    [-1,1].forEach(function(side){
+      var grad=ctx.createLinearGradient(cx-shadow*1.5,0,cx+shadow*1.5,0);
+      grad.addColorStop(0,"rgba(255,220,170,.95)");grad.addColorStop(0.55,"rgba(255,150,60,.75)");grad.addColorStop(1,"rgba(160,60,30,.35)");
+      ctx.strokeStyle=grad;ctx.beginPath();
+      ctx.ellipse(cx,cy,shadow*1.28,shadow*1.28,0,side<0?Math.PI*1.08:Math.PI*0.08,side<0?Math.PI*1.92:Math.PI*0.92);
+      ctx.stroke();
+    });
+  }
+  drawDiskHalf(false);
+  /* shadow + photon ring + horizon guide */
+  var halo=ctx.createRadialGradient(cx,cy,shadow*0.8,cx,cy,shadow*1.9);
+  halo.addColorStop(0,"rgba(255,170,70,.5)");halo.addColorStop(1,"rgba(255,140,0,0)");
+  ctx.fillStyle=halo;ctx.beginPath();ctx.arc(cx,cy,shadow*1.9,0,7);ctx.fill();
+  ctx.fillStyle="#000";ctx.beginPath();ctx.arc(cx,cy,shadow,0,7);ctx.fill();
+  ctx.strokeStyle="#ffd9a0";ctx.lineWidth=3;ctx.shadowColor="#ffb347";ctx.shadowBlur=18;
+  ctx.beginPath();ctx.arc(cx,cy,shadow*1.015,0,7);ctx.stroke();ctx.shadowBlur=0;
+  ctx.strokeStyle="rgba(255,255,255,.55)";ctx.setLineDash([4,5]);ctx.lineWidth=1.2;
+  ctx.beginPath();ctx.arc(cx,cy,shadow/SHADOW_FACTOR,0,7);ctx.stroke();ctx.setLineDash([]);
+  drawDiskHalf(true);
+  if(state.showLabels){
+    ctx.fillStyle="#ffe2b8";ctx.font="600 14px system-ui,sans-serif";ctx.textAlign="center";
+    ctx.fillText("光子環",cx+shadow*0.72,cy-shadow*0.86);
+    ctx.fillStyle="#cfc6f5";ctx.fillText("事件視界 R_s（虛線）",cx,cy+shadow/SHADOW_FACTOR+18);
+    ctx.fillStyle="#ffb347";ctx.fillText("吸積盤：亮側朝向我們",cx-rOut*0.62,cy+rOut*squash+30);
+  }
+  return true;
+}
+function updateReadouts(){
+  if(!$("rMass"))return;
+  var m=state.massSolar;
+  $("massOut").textContent=fmtMass(m);
+  $("incOut").textContent=state.inclinationDeg+"°";
+  $("spinOut").textContent="a* = "+state.spin.toFixed(2);
+  $("dsOut").textContent=state.dsKpc+" kpc";
+  $("rMass").textContent=fmtMass(m);
+  $("rRs").textContent=fmtKm(schwarzschildRadiusKm(m));
+  $("rPhoton").textContent=fmtKm(photonSphereKm(m));
+  $("rShadow").textContent=fmtKm(shadowRadiusKm(m));
+  $("rIsco").textContent=iscoRadiusRs(state.spin).toFixed(2)+" R_s（"+fmtKm(iscoRadiusRs(state.spin)*schwarzschildRadiusKm(m))+"）";
+  var th=einsteinRadiusArcsec(m,state.dlKpc,state.dsKpc);
+  $("rEinstein").textContent=th>=60?(th/60).toFixed(2)+" 角分":th.toFixed(4)+" 角秒";
+}
+function setMass(m){state.massSolar=Math.max(5,Math.min(1e10,m));
+  $("mass").value=Math.log10(state.massSolar);render();return state.massSolar;}
+function setInclination(deg){state.inclinationDeg=Math.max(0,Math.min(85,deg));$("inclination").value=state.inclinationDeg;render();return state.inclinationDeg;}
+function setSpin(a){state.spin=Math.max(0,Math.min(0.99,a));$("spin").value=state.spin;render();return state.spin;}
+function advance(dtSec){if(state.playing&&dtSec>0)state.time+=dtSec;return state.time;}
+function syncToggles(){
+  [["diskBtn",state.showDisk],["lensBtn",state.showLens],["gridBtn",state.showGrid],["labelsBtn",state.showLabels]]
+   .forEach(function(pair){var el=$(pair[0]);el.setAttribute("aria-pressed",pair[1]?"true":"false");el.classList.toggle("active",pair[1]);});
+  $("pauseBtn").textContent=state.playing?"⏸ 暫停旋轉":"▶ 繼續旋轉";
+  $("pauseBtn").setAttribute("aria-pressed",state.playing?"false":"true");
+}
+function buildUI(){
+  $("mass").addEventListener("input",function(e){state.massSolar=Math.pow(10,+e.target.value);render();});
+  $("inclination").addEventListener("input",function(e){state.inclinationDeg=+e.target.value;render();});
+  $("spin").addEventListener("input",function(e){state.spin=+e.target.value;render();});
+  $("ds").addEventListener("input",function(e){state.dsKpc=+e.target.value;render();});
+  document.querySelectorAll(".preset").forEach(function(b){
+    b.addEventListener("click",function(){setMass(+b.dataset.mass);});});
+  [["diskBtn","showDisk"],["lensBtn","showLens"],["gridBtn","showGrid"],["labelsBtn","showLabels"]]
+   .forEach(function(pair){$(pair[0]).addEventListener("click",function(){state[pair[1]]=!state[pair[1]];syncToggles();render();});});
+  $("pauseBtn").addEventListener("click",function(){state.playing=!state.playing;syncToggles();render();});
+}
+buildUI();syncToggles();render();
+var lastTs=null;
+function loop(ts){if(lastTs!==null){advance(Math.min(0.1,(ts-lastTs)/1000));if(state.playing)render();}lastTs=ts;
+  if(typeof requestAnimationFrame==="function")requestAnimationFrame(loop);}
+if(ctx&&typeof requestAnimationFrame==="function")requestAnimationFrame(loop);
+
+window.__app={state:state,G:G,C:C,MSUN:MSUN,SHADOW_FACTOR:SHADOW_FACTOR,
+  schwarzschildRadiusKm:schwarzschildRadiusKm,photonSphereKm:photonSphereKm,shadowRadiusKm:shadowRadiusKm,
+  iscoRadiusRs:iscoRadiusRs,einsteinRadiusArcsec:einsteinRadiusArcsec,visualShadowRadius:visualShadowRadius,
+  lensDisplacement:lensDisplacement,lensedPoint:lensedPoint,dopplerBrightness:dopplerBrightness,
+  fmtKm:fmtKm,fmtMass:fmtMass,setMass:setMass,setInclination:setInclination,setSpin:setSpin,
+  advance:advance,render:render};
+</script>
+</body>
+</html>
